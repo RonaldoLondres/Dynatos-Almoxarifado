@@ -1615,25 +1615,31 @@ function renderTudo(){
   renderFrotaHistorico();
 }
 
+function ordenarPorNome(lista){
+  return [...lista].sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''), 'pt-BR'));
+}
+
 function renderSelects(){
   const selF = document.getElementById('sel-funcionario');
   const selM = document.getElementById('sel-material');
   const fAtual = selF.value, mAtual = selM.value;
 
-  selF.innerHTML = dados.funcionarios.length
-    ? dados.funcionarios.map(f=>`<option value="${f.id}">${f.nome}</option>`).join('')
+  const funcionarios = ordenarPorNome(dados.funcionarios);
+  selF.innerHTML = funcionarios.length
+    ? funcionarios.map(f=>`<option value="${f.id}">${f.nome}</option>`).join('')
     : `<option value="">— cadastre um funcionário —</option>`;
 
   const disponiveis = dados.materiais.filter(m=>m.disponivel>0);
-  selM.innerHTML = disponiveis.length
-    ? disponiveis.map(m=>`<option value="${m.id}">${m.nome} (${m.disponivel} disp.)</option>`).join('')
+  const materiaisDisponiveis = ordenarPorNome(disponiveis);
+  selM.innerHTML = materiaisDisponiveis.length
+    ? materiaisDisponiveis.map(m=>`<option value="${m.id}">${m.nome} (${m.disponivel} disp.)</option>`).join('')
     : `<option value="">— sem materiais disponíveis —</option>`;
 
   if([...selF.options].some(o=>o.value===fAtual)) selF.value = fAtual;
   if([...selM.options].some(o=>o.value===mAtual)) selM.value = mAtual;
 
   atualizarMaxQtd();
-  document.querySelector('#form-retirada .primary').disabled = !dados.funcionarios.length || !disponiveis.length;
+  document.querySelector('#form-retirada .primary').disabled = !funcionarios.length || !materiaisDisponiveis.length;
 }
 
 function atualizarMaxQtd(){
@@ -1647,14 +1653,16 @@ function atualizarMaxQtd(){
 }
 
 function renderEstoqueChips(){
-  const em = dados.materiais.filter(m=>m.disponivel>0);
-  const fora = dados.materiais.filter(m=>m.disponivel<=0);
+  const em = [], fora = [];
+  ordenarPorNome(dados.materiais).forEach(m=>(m.disponivel>0 ? em : fora).push(m));
+
   document.getElementById('lista-em-estoque').innerHTML = em.length
     ? em.map(m=>`<div class="chip">
         <span>${m.nome} <small>${m.disponivel}/${m.total}</small></span>
         <button type="button" class="chip-manage-btn" onclick="abrirGerenciarMaterial('${m.id}')" title="Remover unidades ou excluir">Gerenciar</button>
       </div>`).join('')
     : `<div class="empty-note">nada por aqui</div>`;
+
   document.getElementById('lista-fora-estoque').innerHTML = fora.length
     ? fora.map(m=>`<div class="chip rust">
         <span>${m.nome} <small>0/${m.total}</small></span>
@@ -1688,8 +1696,7 @@ function renderFuncionariosView(){
     tbody.innerHTML = `<tr><td colspan="4" class="empty-note">Nenhum funcionário cadastrado ainda. Use o painel (D2) para cadastrar.</td></tr>`;
     return;
   }
-  tbody.innerHTML = [...dados.funcionarios]
-    .sort((a,b)=>a.nome.localeCompare(b.nome, 'pt-BR'))
+  tbody.innerHTML = ordenarPorNome(dados.funcionarios)
     .map(f=>{
       const retiradasFunc = dados.retiradas.filter(r=>r.funcionarioId===f.id);
       const emPosse = retiradasFunc.filter(r=>!r.devolvido).length;
@@ -1891,7 +1898,7 @@ function renderPlanilha(){
   const tbody2 = document.querySelector('#tabela-estoque tbody');
   if(tbody2){
     tbody2.innerHTML = dados.materiais.length
-      ? dados.materiais.map(m=>`<tr>
+      ? ordenarPorNome(dados.materiais).map(m=>`<tr>
           <td>${m.nome}</td><td>${m.total}</td><td>${m.disponivel}</td>
           <td>${m.disponivel>0 ? '<span class="status-badge devolvido">Em estoque</span>' : '<span class="status-badge aberto">Fora de estoque</span>'}</td>
           <td class="acoes-cell no-print"><button type="button" class="table-action-btn" onclick="abrirGerenciarMaterial('${m.id}')">Gerenciar</button></td>
@@ -2123,8 +2130,9 @@ function renderFrotaSelects(){
   const selC = document.getElementById('sel-carro-frota');
   if(!selF || !selC) return;
   const fAtual = selF.value, cAtual = selC.value;
-  selF.innerHTML = dados.funcionarios.length
-    ? dados.funcionarios.map(f=>`<option value="${f.id}">${f.nome}</option>`).join('')
+  const funcionarios = ordenarPorNome(dados.funcionarios);
+  selF.innerHTML = funcionarios.length
+    ? funcionarios.map(f=>`<option value="${f.id}">${f.nome}</option>`).join('')
     : `<option value="">— cadastre um funcionário —</option>`;
 
   const emUso = new Set(dados.retiradasFrota.filter(r=>!r.devolvido).map(r=>r.carroId));
@@ -2284,7 +2292,7 @@ function baixarPDF(alvo){
 
     function tabelaEstoque(){
       titulo('Estoque — Almoxarifado');
-      const linhas = dados.materiais.map(m=>[
+      const linhas = ordenarPorNome(dados.materiais).map(m=>[
         m.nome, String(m.total), String(m.disponivel), m.disponivel>0 ? 'Em estoque' : 'Fora de estoque'
       ]);
       doc.autoTable({
@@ -2296,7 +2304,7 @@ function baixarPDF(alvo){
 
     function tabelaFuncionarios(){
       titulo('Funcionários — Almoxarifado');
-      const linhas = dados.funcionarios.map(f=>{
+      const linhas = ordenarPorNome(dados.funcionarios).map(f=>{
         const retiradasFunc = dados.retiradas.filter(r=>r.funcionarioId===f.id);
         const emPosse = retiradasFunc.filter(r=>!r.devolvido).length;
         return [f.nome, emPosse>0 ? `${emPosse} em posse` : 'Sem itens em posse', String(retiradasFunc.length)];
