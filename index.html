@@ -262,22 +262,40 @@
   </div>
 </div>
 
-<!-- MODAL de gerenciamento de material (remover unidades do estoque / excluir material) -->
+<!-- MODAL de gerenciamento de material (adicionar / remover unidades / excluir material) -->
 <div id="modal-material-overlay" class="modal-overlay hidden">
-  <div class="modal-box" role="dialog" aria-modal="true">
-    <p id="modal-material-titulo" class="modal-titulo"></p>
-    <p id="modal-material-info" class="modal-info"></p>
+  <div class="modal-box gm-box" role="dialog" aria-modal="true" aria-labelledby="modal-material-titulo">
+
+    <div class="gm-header">
+      <div class="gm-header-txt">
+        <span class="gm-eyebrow">Gerenciar material</span>
+        <h3 id="modal-material-titulo" class="gm-titulo"></h3>
+      </div>
+      <button type="button" class="gm-fechar" onclick="fecharModalMaterial()" aria-label="Fechar">✕</button>
+    </div>
+
+    <p id="modal-material-info" class="sr-only"></p>
+    <div class="gm-stats">
+      <div class="gm-stat"><span id="gm-total">0</span><small>Total</small></div>
+      <div class="gm-stat gm-ok"><span id="gm-disponivel">0</span><small>Disponível</small></div>
+      <div class="gm-stat gm-posse"><span id="gm-posse">0</span><small>Em posse</small></div>
+    </div>
 
     <label for="modal-material-qtd" class="sem-topo">Quantidade</label>
-    <input type="number" id="modal-material-qtd" min="1" step="1" value="1" inputmode="numeric">
-    <p id="modal-material-aviso" class="empty-note modal-aviso"></p>
+    <div class="gm-stepper">
+      <button type="button" class="gm-step" onclick="ajustarQtdModal(-1)" aria-label="Diminuir">−</button>
+      <input type="number" id="modal-material-qtd" min="1" step="1" value="1" inputmode="numeric">
+      <button type="button" class="gm-step" onclick="ajustarQtdModal(1)" aria-label="Aumentar">+</button>
+    </div>
+    <p id="modal-material-aviso" class="gm-aviso hidden"></p>
 
     <div class="material-actions-grid">
-      <button type="button" class="primary" onclick="adicionarQtdMaterialModal()">+ Adicionar ao estoque</button>
-      <button type="button" class="secondary danger-outline" onclick="removerQtdMaterialModal()">− Remover do estoque</button>
+      <button type="button" class="primary gm-acao" onclick="adicionarQtdMaterialModal()">+ Adicionar ao estoque</button>
+      <button type="button" class="primary gm-acao danger-outline" onclick="removerQtdMaterialModal()">− Remover do estoque</button>
     </div>
-    <div class="modal-actions separadas">
-      <button type="button" class="secondary danger-outline" onclick="excluirMaterialModal()">Excluir material</button>
+
+    <div class="gm-rodape">
+      <button type="button" class="gm-link-perigo" onclick="excluirMaterialModal()">Excluir material do cadastro</button>
       <button type="button" class="secondary outline" onclick="fecharModalMaterial()">Cancelar</button>
     </div>
   </div>

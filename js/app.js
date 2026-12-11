@@ -430,16 +430,27 @@ function abrirGerenciarMaterial(id){
   overlay.dataset.materialId = id;
   $('modal-material-titulo').textContent = m.nome;
   $('modal-material-info').textContent = `Total cadastrado: ${m.total}  ·  Disponível agora: ${m.disponivel}`;
+  const emPosse = m.total - m.disponivel;
+  $('gm-total').textContent = m.total;
+  $('gm-disponivel').textContent = m.disponivel;
+  $('gm-posse').textContent = emPosse;
 
   // O campo fica sempre habilitado: mesmo com tudo em posse, ainda é possível ADICIONAR unidades.
   const inp = $('modal-material-qtd');
   inp.disabled = false;
   inp.value = 1;
-  const emPosse = m.total - m.disponivel;
-  $('modal-material-aviso').textContent = m.disponivel > 0
+  const aviso = $('modal-material-aviso');
+  aviso.textContent = m.disponivel > 0
     ? (emPosse>0 ? `${emPosse} unidade(s) está(ão) em posse de funcionários e não pode(m) ser removida(s) até a devolução.` : '')
     : 'Todas as unidades estão em posse de funcionários. Aguarde a devolução para remover quantidade, ou exclua o material do cadastro.';
+  aviso.classList.toggle('hidden', !aviso.textContent);
   overlay.classList.remove('hidden');
+}
+
+// Botões − / + ao lado do campo de quantidade (nunca abaixo de 1).
+function ajustarQtdModal(delta){
+  const inp = $('modal-material-qtd');
+  inp.value = Math.max(1, (parseInt(inp.value, 10) || 0) + delta);
 }
 
 function fecharModalMaterial(){
@@ -795,6 +806,14 @@ function baixarPDF(alvo){
     mostrarToast('Não foi possível gerar o PDF agora. Tente novamente.', 'erro');
   }
 }
+
+/* =============== FECHAR MODAIS (Esc / clique fora) =============== */
+document.addEventListener('keydown', e=>{
+  if(e.key !== 'Escape') return;
+  if(!$('modal-material-overlay').classList.contains('hidden')) fecharModalMaterial();
+  else if(!$('modal-overlay').classList.contains('hidden')) fecharModal(false);
+});
+$('modal-material-overlay').addEventListener('click', e=>{ if(e.target === e.currentTarget) fecharModalMaterial(); });
 
 /* =============== INIT =============== */
 atualizarRelogio();
