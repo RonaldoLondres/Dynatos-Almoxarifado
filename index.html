@@ -3,17 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Metrodata — Controle de Ferramentas</title>
+<title>Dynatos Engenharia — Almoxarifado</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 
 <!-- ===== Firebase (banco de dados real, compartilhado entre computadores/celulares) ===== -->
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
-
-
-
-
 
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -21,17 +18,17 @@
 
 <header>
   <div class="brand">
-    <div class="mark"><img src="data:image/png;base64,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" alt="metrodata"></div>
+    <div class="mark"><img src="dynatos-logo.png" alt="Dynatos Engenharia"></div>
     <div>
-      <p class="eyebrow">Metrodata · Almoxarifado</p>
+      <p class="eyebrow">Dynatos Almoxarifado</p>
       <h1>Controle de Ferramentas</h1>
     </div>
   </div>
   <nav>
-    <button class="nav-btn active" id="btn-painel" onclick="mostrarView('painel')">Painel</button>
-    <button class="nav-btn" id="btn-funcionarios" onclick="mostrarView('funcionarios')">Funcionários</button>
-    <button class="nav-btn" id="btn-planilha" onclick="mostrarView('planilha')">Planilha</button>
-    <button class="nav-btn" id="btn-frota" onclick="mostrarView('frota')">Frota</button>
+    <button type="button" class="nav-btn active" id="btn-painel" onclick="mostrarView('painel')">Painel</button>
+    <button type="button" class="nav-btn" id="btn-funcionarios" onclick="mostrarView('funcionarios')">Funcionários</button>
+    <button type="button" class="nav-btn" id="btn-planilha" onclick="mostrarView('planilha')">Planilha</button>
+    <button type="button" class="nav-btn" id="btn-frota" onclick="mostrarView('frota')">Frota</button>
   </nav>
 </header>
 
@@ -57,7 +54,7 @@
           <select id="sel-material" required onchange="atualizarMaxQtd()"></select>
 
           <label for="inp-quantidade">Quantidade</label>
-          <input type="number" id="inp-quantidade" min="1" value="1" required>
+          <input type="number" id="inp-quantidade" min="1" step="1" value="1" required>
 
           <div class="datahora" id="relogio-retirada"></div>
 
@@ -82,19 +79,19 @@
         <h2><span class="tag-id">D2</span> Cadastros</h2>
 
         <div class="subform">
-          <label style="margin-top:0">Novo material</label>
+          <label class="sem-topo">Novo material</label>
           <div class="inline-form">
             <div><input type="text" id="inp-novo-material" placeholder="Nome do material"></div>
-            <div style="max-width:110px"><input type="number" id="inp-novo-qtd" placeholder="Qtd." min="1" value="1"></div>
-            <button class="secondary" onclick="cadastrarMaterial()">Adicionar</button>
+            <div class="campo-qtd"><input type="number" id="inp-novo-qtd" placeholder="Qtd." min="1" step="1" value="1"></div>
+            <button type="button" class="secondary" onclick="cadastrarMaterial()">Adicionar</button>
           </div>
         </div>
 
         <div class="subform">
-          <label style="margin-top:0">Novo funcionário</label>
+          <label class="sem-topo">Novo funcionário</label>
           <div class="inline-form">
             <div><input type="text" id="inp-novo-funcionario" placeholder="Nome do funcionário"></div>
-            <button class="secondary" onclick="cadastrarFuncionario()">Adicionar</button>
+            <button type="button" class="secondary" onclick="cadastrarFuncionario()">Adicionar</button>
           </div>
         </div>
 
@@ -112,11 +109,11 @@
         </div>
 
         <div class="subform">
-          <label style="margin-top:0">Backup de segurança</label>
-          <p class="empty-note" style="margin:0 0 10px;">Os dados já ficam salvos automaticamente no banco de dados e aparecem em qualquer computador/celular que abrir este site. Este backup é só uma cópia extra de segurança, ou para restaurar tudo caso precise.</p>
-          <div class="inline-form" style="align-items:center;">
-            <button class="secondary" onclick="exportarBackup()">Baixar backup (.json)</button>
-            <button class="secondary" onclick="document.getElementById('inp-importar-backup').click()">Importar backup</button>
+          <label class="sem-topo">Backup de segurança</label>
+          <p class="empty-note nota-backup">Os dados já ficam salvos automaticamente no banco de dados e aparecem em qualquer computador/celular que abrir este site. Este backup é só uma cópia extra de segurança, ou para restaurar tudo caso precise.</p>
+          <div class="inline-form centro">
+            <button type="button" class="secondary" onclick="exportarBackup()">Baixar backup (.json)</button>
+            <button type="button" class="secondary" onclick="document.getElementById('inp-importar-backup').click()">Importar backup</button>
           </div>
           <input type="file" id="inp-importar-backup" accept="application/json,.json" class="hidden" onchange="importarBackup(event)">
         </div>
@@ -124,21 +121,21 @@
     </div>
 
     <div class="section-label">Ferramentas em posse — registrar devolução</div>
-    <div id="lista-posse"></div>
+    <div id="lista-posse" class="lista-posse"></div>
 
     <div class="section-label">Veículos em uso — registrar devolução</div>
-    <div id="lista-posse-frota"></div>
+    <div id="lista-posse-frota" class="lista-posse"></div>
 
   </div>
 
   <!-- =================== VIEW: FUNCIONÁRIOS =================== -->
   <div id="view-funcionarios" class="hidden">
     <div class="planilha-toolbar">
-      <div class="section-label" style="margin:0; flex:1;">Todos os funcionários cadastrados</div>
+      <div class="section-label">Todos os funcionários cadastrados</div>
       <div class="actions no-print">
-        <button class="secondary" onclick="baixarPDF('funcionarios')">Baixar PDF</button>
-        <button class="secondary" onclick="imprimirSecao('funcionarios')">Imprimir</button>
-        <button class="secondary" onclick="mostrarView('painel')">Voltar ao painel</button>
+        <button type="button" class="secondary" onclick="baixarPDF('funcionarios')">Baixar PDF</button>
+        <button type="button" class="secondary" onclick="imprimirSecao('funcionarios')">Imprimir</button>
+        <button type="button" class="secondary" onclick="mostrarView('painel')">Voltar ao painel</button>
       </div>
     </div>
     <div data-print-section="funcionarios">
@@ -156,23 +153,23 @@
   <!-- =================== VIEW: PLANILHA =================== -->
   <div id="view-planilha" class="hidden">
     <div class="planilha-toolbar">
-      <div class="section-label" style="margin:0; flex:1;">Ficha de retiradas</div>
+      <div class="section-label">Ficha de retiradas</div>
       <div class="actions no-print">
         <select id="sel-alvo-planilha" title="O que baixar/imprimir">
           <option value="retiradas">Somente retiradas</option>
           <option value="estoque">Somente estoque</option>
           <option value="tudo">Retiradas + estoque</option>
         </select>
-        <button class="secondary" onclick="baixarPDF(document.getElementById('sel-alvo-planilha').value)">Baixar PDF</button>
-        <button class="secondary" onclick="imprimirSecao(document.getElementById('sel-alvo-planilha').value)">Imprimir</button>
-        <button class="secondary" onclick="exportarExcel()">Exportar Excel</button>
+        <button type="button" class="secondary" onclick="baixarPDF(document.getElementById('sel-alvo-planilha').value)">Baixar PDF</button>
+        <button type="button" class="secondary" onclick="imprimirSecao(document.getElementById('sel-alvo-planilha').value)">Imprimir</button>
+        <button type="button" class="secondary" onclick="exportarExcel()">Exportar Excel</button>
         <button type="button" class="secondary danger-outline" onclick="limparRegistrosRetiradas()">Limpar registros</button>
-        <button class="secondary" onclick="mostrarView('painel')">Voltar ao painel</button>
+        <button type="button" class="secondary" onclick="mostrarView('painel')">Voltar ao painel</button>
       </div>
     </div>
 
     <div data-print-section="retiradas">
-      <div class="section-label" style="margin-top:0;">Retiradas</div>
+      <div class="section-label sem-topo">Retiradas</div>
       <div class="table-wrap">
         <table class="ledger" id="tabela-retiradas">
           <thead>
@@ -199,21 +196,21 @@
   <!-- =================== VIEW: FROTA =================== -->
   <div id="view-frota" class="hidden">
     <div class="planilha-toolbar">
-      <div class="section-label" style="margin:0; flex:1;">Frota de carros</div>
+      <div class="section-label">Frota de carros</div>
       <div class="actions no-print">
         <select id="sel-alvo-frota" title="O que baixar/imprimir">
           <option value="frota">Somente carros</option>
           <option value="frota-registros">Retiradas e devoluções</option>
         </select>
-        <button class="secondary" onclick="baixarPDF(document.getElementById('sel-alvo-frota').value)">Baixar PDF</button>
-        <button class="secondary" onclick="imprimirSecao(document.getElementById('sel-alvo-frota').value)">Imprimir</button>
-        <button class="secondary" onclick="exportarExcelFrota()">Exportar Excel</button>
+        <button type="button" class="secondary" onclick="baixarPDF(document.getElementById('sel-alvo-frota').value)">Baixar PDF</button>
+        <button type="button" class="secondary" onclick="imprimirSecao(document.getElementById('sel-alvo-frota').value)">Imprimir</button>
+        <button type="button" class="secondary" onclick="exportarExcelFrota()">Exportar Excel</button>
         <button type="button" class="secondary danger-outline" onclick="limparRegistrosRetiradasFrota()">Limpar registros</button>
-        <button class="secondary" onclick="mostrarView('painel')">Voltar ao painel</button>
+        <button type="button" class="secondary" onclick="mostrarView('painel')">Voltar ao painel</button>
       </div>
     </div>
 
-    <div class="ficha" style="margin-bottom:22px;">
+    <div class="ficha com-espaco">
       <h2><span class="tag-id">F1</span> Cadastrar carro</h2>
       <div class="subform">
         <div class="inline-form">
@@ -222,8 +219,8 @@
             <option value="2 lugares">2 lugares</option>
             <option value="4 lugares">4 lugares</option>
           </select></div>
-          <div style="max-width:160px"><input type="text" id="inp-novo-carro-placa" placeholder="Placa"></div>
-          <button class="secondary" onclick="cadastrarCarro()">Adicionar</button>
+          <div class="campo-placa"><input type="text" id="inp-novo-carro-placa" placeholder="Placa"></div>
+          <button type="button" class="secondary" onclick="cadastrarCarro()">Adicionar</button>
         </div>
       </div>
     </div>
@@ -252,40 +249,39 @@
 
 </main>
 
-<footer>Metrodata • Dados salvos automaticamente • Registros de retirada não podem ser editados após criados</footer>
+<footer>Dynatos Engenharia • Dados salvos automaticamente • Registros de retirada não podem ser editados após criados</footer>
 
 <!-- MODAL de confirmação (usado no lugar de confirm()) -->
 <div id="modal-overlay" class="modal-overlay hidden">
-  <div class="modal-box">
+  <div class="modal-box" role="dialog" aria-modal="true">
     <p id="modal-message"></p>
     <div class="modal-actions">
-      <button class="secondary" onclick="fecharModal(false)">Cancelar</button>
-      <button class="primary" onclick="fecharModal(true)">Confirmar</button>
+      <button type="button" class="secondary outline" onclick="fecharModal(false)">Cancelar</button>
+      <button type="button" class="primary" onclick="fecharModal(true)">Confirmar</button>
     </div>
   </div>
 </div>
 
 <!-- MODAL de gerenciamento de material (remover unidades do estoque / excluir material) -->
 <div id="modal-material-overlay" class="modal-overlay hidden">
-  <div class="modal-box">
-    <p id="modal-material-titulo" style="font-family:'Oswald',sans-serif; font-weight:600; font-size:16px; margin:0 0 4px;"></p>
-    <p id="modal-material-info" style="font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--ink-soft); margin:0 0 18px;"></p>
+  <div class="modal-box" role="dialog" aria-modal="true">
+    <p id="modal-material-titulo" class="modal-titulo"></p>
+    <p id="modal-material-info" class="modal-info"></p>
 
-    <label for="modal-material-qtd" style="margin-top:0;">Quantidade</label>
-    <input type="number" id="modal-material-qtd" min="1" value="1" inputmode="numeric">
-    <p id="modal-material-aviso" class="empty-note" style="margin:6px 0 0;"></p>
+    <label for="modal-material-qtd" class="sem-topo">Quantidade</label>
+    <input type="number" id="modal-material-qtd" min="1" step="1" value="1" inputmode="numeric">
+    <p id="modal-material-aviso" class="empty-note modal-aviso"></p>
 
     <div class="material-actions-grid">
       <button type="button" class="primary" onclick="adicionarQtdMaterialModal()">+ Adicionar ao estoque</button>
       <button type="button" class="secondary danger-outline" onclick="removerQtdMaterialModal()">− Remover do estoque</button>
     </div>
-    <div class="modal-actions" style="justify-content:space-between; margin-top:14px;">
-      <button type="button" class="table-action-btn danger" onclick="excluirMaterialModal()">Excluir material</button>
-      <button type="button" class="secondary" onclick="fecharModalMaterial()">Cancelar</button>
+    <div class="modal-actions separadas">
+      <button type="button" class="secondary danger-outline" onclick="excluirMaterialModal()">Excluir material</button>
+      <button type="button" class="secondary outline" onclick="fecharModalMaterial()">Cancelar</button>
     </div>
   </div>
 </div>
-
 
 <script src="js/firebase-config.js"></script>
 <script src="js/xlsx.js"></script>

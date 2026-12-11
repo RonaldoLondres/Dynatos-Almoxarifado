@@ -10,57 +10,133 @@ function validarSenhaGerenciamento(){
   return false;
 }
 
+/* =============== UTILITÁRIOS =============== */
+const $ = id => document.getElementById(id);
+const pad2 = n => String(n).padStart(2,'0');
+const hoje = () => new Date().toISOString().slice(0,10);
+
+// Escapa texto digitado pelo usuário antes de inserir no HTML
+// (evita que nomes com < > & " ' quebrem a tela).
+function esc(v){
+  return String(v ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// Data/hora atual no mesmo formato que sempre foi salvo no banco.
+function carimboAgora(){
+  const d = new Date();
+  return { dia: pad2(d.getDate()), mes: pad2(d.getMonth()+1), ano: d.getFullYear(), hora: `${pad2(d.getHours())}:${pad2(d.getMinutes())}` };
+}
+const dataRetirada  = r => new Date(r.ano, r.mes-1, r.dia, ...r.hora.split(':'));
+const dataDevolucao = r => new Date(r.devAno, r.devMes-1, r.devDia, ...r.devHora.split(':'));
+const txtRetirada   = r => `${r.dia}/${r.mes}/${r.ano} ${r.hora}`;
+const txtDevolucao  = r => `${r.devDia}/${r.devMes}/${r.devAno} ${r.devHora}`;
+
+function formatarDuracao(ini, fim){
+  const min = Math.floor(Math.max(0, fim - ini) / 60000);
+  const dias = Math.floor(min/1440);
+  const horas = Math.floor((min%1440)/60);
+  const partes = [];
+  if(dias) partes.push(dias+'d');
+  if(horas) partes.push(horas+'h');
+  partes.push((min%60)+'min');
+  return partes.join(' ');
+}
+const tempoRegistro = r => r.devolvido ? formatarDuracao(dataRetirada(r), dataDevolucao(r)) : '—';
+
+const BADGE_ABERTO    = '<span class="status-badge aberto">Em aberto</span>';
+const BADGE_DEVOLVIDO = '<span class="status-badge devolvido">Devolvido</span> <span class="stamp">OK</span>';
+const statusHtml = r => r.devolvido ? BADGE_DEVOLVIDO : BADGE_ABERTO;
+
+function ordenarPorNome(lista){
+  return [...lista].sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''), 'pt-BR'));
+}
+
+// Mantém a opção que estava selecionada, se ela ainda existir.
+function preencherSelect(sel, opcoesHtml, valorAnterior){
+  sel.innerHTML = opcoesHtml;
+  if([...sel.options].some(o=>o.value===valorAnterior)) sel.value = valorAnterior;
+}
+function opcoesFuncionarios(){
+  const funcionarios = ordenarPorNome(dados.funcionarios);
+  return funcionarios.length
+    ? funcionarios.map(f=>`<option value="${esc(f.id)}">${esc(f.nome)}</option>`).join('')
+    : `<option value="">— cadastre um funcionário —</option>`;
+}
+const linhaVazia = (colspan, texto) => `<tr><td colspan="${colspan}" class="empty-note">${texto}</td></tr>`;
+
 /* =============== MODAL DE CONFIRMAÇÃO (substitui confirm()) =============== */
 let _resolveModal = null;
 async function confirmarAcao(mensagem){
   // Toda confirmação de ação protegida passa pela senha primeiro.
   if(!validarSenhaGerenciamento()) return false;
-  document.getElementById('modal-message').textContent = mensagem;
-  document.getElementById('modal-overlay').classList.remove('hidden');
+  if(_resolveModal) _resolveModal(false); // encerra uma confirmação anterior que tenha ficado pendente
+  $('modal-message').textContent = mensagem;
+  $('modal-overlay').classList.remove('hidden');
   return new Promise(resolve=>{ _resolveModal = resolve; });
 }
 function fecharModal(resultado){
-  document.getElementById('modal-overlay').classList.add('hidden');
+  $('modal-overlay').classList.add('hidden');
   if(_resolveModal){ _resolveModal(resultado); _resolveModal = null; }
 }
 
 /* =============== TOAST (substitui alert()) =============== */
 let _toastTimeout = null;
 function mostrarToast(mensagem, tipo){
-  let el = document.getElementById('toast');
+  let el = $('toast');
   if(!el){
     el = document.createElement('div');
     el.id = 'toast';
+    el.setAttribute('role', 'status');
     document.body.appendChild(el);
   }
-  el.className = 'toast' + (tipo ? (' ' + tipo) : '');
+  el.className = 'toast' + (tipo ? ' ' + tipo : '');
   el.textContent = mensagem;
   clearTimeout(_toastTimeout);
-  _toastTimeout = setTimeout(()=>{ el.remove(); }, 4200);
+  _toastTimeout = setTimeout(()=>el.remove(), 4200);
 }
 
 /* =============== NAVEGAÇÃO =============== */
+const VIEWS = ['painel','funcionarios','planilha','frota'];
 function mostrarView(view){
-  document.getElementById('view-painel').classList.toggle('hidden', view!=='painel');
-  document.getElementById('view-funcionarios').classList.toggle('hidden', view!=='funcionarios');
-  document.getElementById('view-planilha').classList.toggle('hidden', view!=='planilha');
-  document.getElementById('view-frota').classList.toggle('hidden', view!=='frota');
-  document.getElementById('btn-painel').classList.toggle('active', view==='painel');
-  document.getElementById('btn-funcionarios').classList.toggle('active', view==='funcionarios');
-  document.getElementById('btn-planilha').classList.toggle('active', view==='planilha');
-  document.getElementById('btn-frota').classList.toggle('active', view==='frota');
+  VIEWS.forEach(v=>{
+    $('view-'+v).classList.toggle('hidden', v!==view);
+    $('btn-'+v).classList.toggle('active', v===view);
+  });
   if(view==='planilha') renderPlanilha();
   if(view==='funcionarios') renderFuncionariosView();
   if(view==='frota') renderFrotaView();
 }
 
+/* =============== CARTÃO DE DOWNLOAD (link real, clicável) =============== */
+let _urlDownload = null;
+function fecharDownload(){
+  const box = $('download-box');
+  if(box) box.remove();
+  if(_urlDownload){ URL.revokeObjectURL(_urlDownload); _urlDownload = null; } // libera a memória do arquivo anterior
+}
+function mostrarLinkDownload(blob, nomeArquivo, tipoLabel){
+  fecharDownload();
+  _urlDownload = URL.createObjectURL(blob);
+
+  const box = document.createElement('div');
+  box.id = 'download-box';
+  box.className = 'download-box';
+  box.innerHTML = `
+    <div class="download-box-inner">
+      <span>${tipoLabel} pronto — toque no botão abaixo para salvar:</span>
+      <a href="${_urlDownload}" download="${esc(nomeArquivo)}" target="_blank" rel="noopener" class="download-link">Baixar ${esc(nomeArquivo)}</a>
+      <button type="button" class="download-close" aria-label="Fechar">✕</button>
+    </div>
+  `;
+  box.querySelector('.download-close').addEventListener('click', fecharDownload);
+  document.body.appendChild(box);
+}
+
 /* =============== BACKUP COMPLETO (levar dados entre computadores) =============== */
 function exportarBackup(){
   try{
-    const nomeArquivo = `backup-almoxarifado-${new Date().toISOString().slice(0,10)}.json`;
     const blob = new Blob([JSON.stringify(dados, null, 2)], { type:'application/json' });
-    const url = URL.createObjectURL(blob);
-    mostrarLinkDownload(url, nomeArquivo, 'Backup');
+    mostrarLinkDownload(blob, `backup-almoxarifado-${hoje()}.json`, 'Backup');
   }catch(e){
     console.error("Erro ao gerar backup:", e);
     mostrarToast('Não foi possível gerar o backup agora.', 'erro');
@@ -73,8 +149,7 @@ async function importarBackup(ev){
   if(!arquivo) return;
 
   try{
-    const texto = await arquivo.text();
-    const novo = JSON.parse(texto);
+    const novo = JSON.parse(await arquivo.text());
     if(!novo || !Array.isArray(novo.funcionarios) || !Array.isArray(novo.materiais) || !Array.isArray(novo.retiradas)){
       mostrarToast('Esse arquivo não parece ser um backup válido deste sistema.', 'erro');
       return;
@@ -82,32 +157,13 @@ async function importarBackup(ev){
     const ok = await confirmarAcao('Importar este backup vai substituir todos os dados atuais deste computador pelos dados do arquivo. Deseja continuar?');
     if(!ok) return;
 
-    dados = novo;
-    await salvarDados();
-    renderTudo();
+    dados = normalizarDados(novo); // backups antigos sem frota continuam funcionando
+    await salvarEAtualizar();
     mostrarToast('Backup importado com sucesso. Os dados deste computador agora são os do arquivo.', 'sucesso');
   }catch(e){
     console.error("Erro ao importar backup:", e);
     mostrarToast('Não foi possível ler esse arquivo de backup. Confira se é o arquivo .json certo.', 'erro');
   }
-}
-
-/* =============== CARTÃO DE DOWNLOAD (link real, clicável) =============== */
-function mostrarLinkDownload(url, nomeArquivo, tipoLabel){
-  const antigo = document.getElementById('download-box');
-  if(antigo) antigo.remove();
-
-  const box = document.createElement('div');
-  box.id = 'download-box';
-  box.className = 'download-box';
-  box.innerHTML = `
-    <div class="download-box-inner">
-      <span>${tipoLabel} pronto — toque no botão abaixo para salvar:</span>
-      <a href="${url}" download="${nomeArquivo}" target="_blank" rel="noopener" class="download-link">Baixar ${nomeArquivo}</a>
-      <button class="download-close" onclick="document.getElementById('download-box').remove()" aria-label="Fechar">✕</button>
-    </div>
-  `;
-  document.body.appendChild(box);
 }
 
 function imprimirSecao(alvo){
@@ -125,18 +181,19 @@ function imprimirSecao(alvo){
 window.addEventListener('afterprint', ()=>{ delete document.body.dataset.printAlvo; });
 
 /* =============== RELÓGIO NO D1 =============== */
+let _relogioAnterior = '';
 function atualizarRelogio(){
-  const agora = new Date();
+  const c = carimboAgora();
   const html = `
-    <div><span>${String(agora.getDate()).padStart(2,'0')}</span><small>DIA</small></div>
-    <div><span>${String(agora.getMonth()+1).padStart(2,'0')}</span><small>MÊS</small></div>
-    <div><span>${agora.getFullYear()}</span><small>ANO</small></div>
-    <div><span>${String(agora.getHours()).padStart(2,'0')}:${String(agora.getMinutes()).padStart(2,'0')}</span><small>HORA</small></div>
+    <div><span>${c.dia}</span><small>DIA</small></div>
+    <div><span>${c.mes}</span><small>MÊS</small></div>
+    <div><span>${c.ano}</span><small>ANO</small></div>
+    <div><span>${c.hora}</span><small>HORA</small></div>
   `;
-  const elFerramentas = document.getElementById('relogio-retirada');
-  const elFrota = document.getElementById('relogio-retirada-frota');
-  if(elFerramentas) elFerramentas.innerHTML = html;
-  if(elFrota) elFrota.innerHTML = html;
+  if(html === _relogioAnterior) return; // só redesenha quando o minuto muda
+  _relogioAnterior = html;
+  $('relogio-retirada').innerHTML = html;
+  $('relogio-retirada-frota').innerHTML = html;
 }
 setInterval(atualizarRelogio, 1000);
 
@@ -153,334 +210,247 @@ function renderTudo(){
   renderFrotaHistorico();
 }
 
-function ordenarPorNome(lista){
-  return [...lista].sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''), 'pt-BR'));
+async function salvarEAtualizar(){
+  await salvarDados();
+  renderTudo();
 }
 
 function renderSelects(){
-  const selF = document.getElementById('sel-funcionario');
-  const selM = document.getElementById('sel-material');
-  const fAtual = selF.value, mAtual = selM.value;
+  const selF = $('sel-funcionario');
+  const selM = $('sel-material');
+  const materiais = ordenarPorNome(dados.materiais.filter(m=>m.disponivel>0));
 
-  const funcionarios = ordenarPorNome(dados.funcionarios);
-  selF.innerHTML = funcionarios.length
-    ? funcionarios.map(f=>`<option value="${f.id}">${f.nome}</option>`).join('')
-    : `<option value="">— cadastre um funcionário —</option>`;
-
-  const disponiveis = dados.materiais.filter(m=>m.disponivel>0);
-  const materiaisDisponiveis = ordenarPorNome(disponiveis);
-  selM.innerHTML = materiaisDisponiveis.length
-    ? materiaisDisponiveis.map(m=>`<option value="${m.id}">${m.nome} (${m.disponivel} disp.)</option>`).join('')
-    : `<option value="">— sem materiais disponíveis —</option>`;
-
-  if([...selF.options].some(o=>o.value===fAtual)) selF.value = fAtual;
-  if([...selM.options].some(o=>o.value===mAtual)) selM.value = mAtual;
+  preencherSelect(selF, opcoesFuncionarios(), selF.value);
+  preencherSelect(selM, materiais.length
+    ? materiais.map(m=>`<option value="${esc(m.id)}">${esc(m.nome)} (${m.disponivel} disp.)</option>`).join('')
+    : `<option value="">— sem materiais disponíveis —</option>`, selM.value);
 
   atualizarMaxQtd();
-  document.querySelector('#form-retirada .primary').disabled = !funcionarios.length || !materiaisDisponiveis.length;
+  document.querySelector('#form-retirada .primary').disabled = !dados.funcionarios.length || !materiais.length;
 }
 
 function atualizarMaxQtd(){
-  const selM = document.getElementById('sel-material');
-  const inpQ = document.getElementById('inp-quantidade');
-  const material = dados.materiais.find(m=>m.id===selM.value);
+  const inpQ = $('inp-quantidade');
+  const material = dados.materiais.find(m=>m.id===$('sel-material').value);
   if(material){
     inpQ.max = material.disponivel;
     if(Number(inpQ.value) > material.disponivel) inpQ.value = material.disponivel;
   }
 }
 
+function chipMaterial(m){
+  const fora = !(m.disponivel>0);
+  return `<div class="chip${fora ? ' rust' : ''}">
+    <span>${esc(m.nome)} <small>${fora ? 0 : m.disponivel}/${m.total}</small></span>
+    <button type="button" class="btn-sm" onclick="abrirGerenciarMaterial('${esc(m.id)}')" title="Remover unidades ou excluir">Gerenciar</button>
+  </div>`;
+}
 function renderEstoqueChips(){
   const em = [], fora = [];
   ordenarPorNome(dados.materiais).forEach(m=>(m.disponivel>0 ? em : fora).push(m));
+  const vazio = `<div class="empty-note">nada por aqui</div>`;
+  $('lista-em-estoque').innerHTML = em.length ? em.map(chipMaterial).join('') : vazio;
+  $('lista-fora-estoque').innerHTML = fora.length ? fora.map(chipMaterial).join('') : vazio;
+}
 
-  document.getElementById('lista-em-estoque').innerHTML = em.length
-    ? em.map(m=>`<div class="chip">
-        <span>${m.nome} <small>${m.disponivel}/${m.total}</small></span>
-        <button type="button" class="chip-manage-btn" onclick="abrirGerenciarMaterial('${m.id}')" title="Remover unidades ou excluir">Gerenciar</button>
-      </div>`).join('')
-    : `<div class="empty-note">nada por aqui</div>`;
-
-  document.getElementById('lista-fora-estoque').innerHTML = fora.length
-    ? fora.map(m=>`<div class="chip rust">
-        <span>${m.nome} <small>0/${m.total}</small></span>
-        <button type="button" class="chip-manage-btn" onclick="abrirGerenciarMaterial('${m.id}')" title="Remover unidades ou excluir">Gerenciar</button>
-      </div>`).join('')
-    : `<div class="empty-note">nada por aqui</div>`;
+// Cartão usado tanto em "Ferramentas em posse" quanto em "Veículos em uso".
+function cartaoPosse(r, descricao, funcaoDevolucao){
+  return `<div class="posse-card">
+    <div class="info">
+      <b>${esc(r.funcionarioNome)}</b> — ${descricao}
+      <div class="meta">retirado em ${r.dia}/${r.mes}/${r.ano} às ${r.hora}</div>
+    </div>
+    <div class="acoes">
+      <button type="button" class="devolver-btn" onclick="${funcaoDevolucao}('${esc(r.id)}')">Registrar devolução</button>
+    </div>
+  </div>`;
 }
 
 function renderPosse(){
   const ativos = dados.retiradas.filter(r=>!r.devolvido);
-  const el = document.getElementById('lista-posse');
-  if(!ativos.length){ el.innerHTML = `<p class="empty-note">Nenhuma ferramenta em posse no momento.</p>`; return; }
-  el.innerHTML = ativos.map(r=>`
-    <div class="posse-card">
-      <div class="info">
-        <b>${r.funcionarioNome}</b> — ${r.materialNome} × ${r.quantidade}
-        <div class="meta">retirado em ${r.dia}/${r.mes}/${r.ano} às ${r.hora}</div>
-      </div>
-      <div class="acoes">
-        <button class="devolver-btn" onclick="registrarDevolucao('${r.id}')">Registrar devolução</button>
-      </div>
-    </div>
-  `).join('');
+  $('lista-posse').innerHTML = ativos.length
+    ? ativos.map(r=>cartaoPosse(r, `${esc(r.materialNome)} × ${r.quantidade}`, 'registrarDevolucao')).join('')
+    : `<p class="empty-note">Nenhuma ferramenta em posse no momento.</p>`;
 }
 
 /* =============== VIEW: FUNCIONÁRIOS (todos, mesmo sem retiradas) =============== */
+function resumoFuncionario(f){
+  const retiradasFunc = dados.retiradas.filter(r=>r.funcionarioId===f.id);
+  return { total: retiradasFunc.length, emPosse: retiradasFunc.filter(r=>!r.devolvido).length };
+}
+
 function renderFuncionariosView(){
   const tbody = document.querySelector('#tabela-funcionarios tbody');
-  if(!tbody) return;
   if(!dados.funcionarios.length){
-    tbody.innerHTML = `<tr><td colspan="4" class="empty-note">Nenhum funcionário cadastrado ainda. Use o painel (D2) para cadastrar.</td></tr>`;
+    tbody.innerHTML = linhaVazia(4, 'Nenhum funcionário cadastrado ainda. Use o painel (D2) para cadastrar.');
     return;
   }
-  tbody.innerHTML = ordenarPorNome(dados.funcionarios)
-    .map(f=>{
-      const retiradasFunc = dados.retiradas.filter(r=>r.funcionarioId===f.id);
-      const emPosse = retiradasFunc.filter(r=>!r.devolvido).length;
-      const situacao = emPosse>0
-        ? `<span class="status-badge aberto">${emPosse} item(ns) em posse</span>`
-        : `<span class="status-badge devolvido">Sem itens em posse</span>`;
-      return `<tr>
-        <td>${f.nome}</td>
-        <td>${situacao}</td>
-        <td>${retiradasFunc.length}</td>
-        <td class="acoes-cell no-print"><button type="button" class="table-action-btn danger" onclick="excluirFuncionario('${f.id}')">Excluir</button></td>
-      </tr>`;
-    }).join('');
+  tbody.innerHTML = ordenarPorNome(dados.funcionarios).map(f=>{
+    const { total, emPosse } = resumoFuncionario(f);
+    const situacao = emPosse>0
+      ? `<span class="status-badge aberto">${emPosse} item(ns) em posse</span>`
+      : `<span class="status-badge devolvido">Sem itens em posse</span>`;
+    return `<tr>
+      <td>${esc(f.nome)}</td>
+      <td>${situacao}</td>
+      <td>${total}</td>
+      <td class="acoes-cell no-print"><button type="button" class="btn-sm danger" onclick="excluirFuncionario('${esc(f.id)}')">Excluir</button></td>
+    </tr>`;
+  }).join('');
 }
 
 /* =============== VIEW: FROTA =============== */
 function renderFrotaView(){
   const tbody = document.querySelector('#tabela-frota tbody');
-  if(!tbody) return;
   if(!dados.carros.length){
-    tbody.innerHTML = `<tr><td colspan="4" class="empty-note">Nenhum carro cadastrado ainda. Use o cadastro (F1) para cadastrar.</td></tr>`;
+    tbody.innerHTML = linhaVazia(4, 'Nenhum carro cadastrado ainda. Use o cadastro (F1) para cadastrar.');
     return;
   }
   tbody.innerHTML = [...dados.carros]
-    .sort((a,b)=>a.modelo.localeCompare(b.modelo, 'pt-BR'))
+    .sort((a,b)=>String(a.modelo||'').localeCompare(String(b.modelo||''), 'pt-BR'))
     .map(c=>`<tr>
-        <td>${c.modelo}</td>
-        <td>${c.nome || '—'}</td>
-        <td>${c.placa}</td>
-        <td class="acoes-cell no-print"><button type="button" class="table-action-btn danger" onclick="excluirCarro('${c.id}')">Excluir</button></td>
-      </tr>`).join('');
+      <td>${esc(c.modelo)}</td>
+      <td>${esc(c.nome || '—')}</td>
+      <td>${esc(c.placa)}</td>
+      <td class="acoes-cell no-print"><button type="button" class="btn-sm danger" onclick="excluirCarro('${esc(c.id)}')">Excluir</button></td>
+    </tr>`).join('');
 }
 
 async function cadastrarCarro(){
-  const modeloInp = document.getElementById('inp-novo-carro-modelo');
-  const nomeInp = document.getElementById('inp-novo-carro-nome');
-  const placaInp = document.getElementById('inp-novo-carro-placa');
+  const modeloInp = $('inp-novo-carro-modelo');
+  const nomeInp = $('inp-novo-carro-nome');
+  const placaInp = $('inp-novo-carro-placa');
   const modelo = modeloInp.value.trim();
   const nome = nomeInp.value.trim();
   const placa = placaInp.value.trim().toUpperCase();
   if(!modelo || !placa){ mostrarToast('Informe ao menos o modelo e a placa do carro.', 'erro'); return; }
-  if(dados.carros.some(c=>c.placa.toUpperCase()===placa)){
+  if(dados.carros.some(c=>String(c.placa).toUpperCase()===placa)){
     mostrarToast('Já existe um carro cadastrado com essa placa.', 'erro'); return;
   }
   dados.carros.push({ id: uid(), modelo, nome, placa });
-  modeloInp.value=''; nomeInp.selectedIndex = 0; placaInp.value='';
-  await salvarDados();
-  renderTudo();
+  modeloInp.value = ''; nomeInp.selectedIndex = 0; placaInp.value = '';
+  await salvarEAtualizar();
   mostrarToast('Carro cadastrado com sucesso.', 'sucesso');
 }
 
 async function excluirCarro(id){
   const c = dados.carros.find(x=>x.id===id);
   if(!c) return;
-  const emUso = dados.retiradasFrota.some(r=>r.carroId===id && !r.devolvido);
-  const historico = dados.retiradasFrota.some(r=>r.carroId===id);
-  const aviso = emUso
-    ? `Atenção: este veículo está em uso. Registre a devolução antes de excluir.`
-    : historico
-      ? `Excluir "${c.modelo}" (placa ${c.placa}) do cadastro? O histórico de retirada/devolução será preservado. Deseja continuar?`
-      : `Excluir "${c.modelo}" (placa ${c.placa}) do cadastro de frota? Essa ação não pode ser desfeita.`;
-  if(emUso){ mostrarToast(aviso, 'erro'); return; }
-  const ok = await confirmarAcao(aviso);
+  if(dados.retiradasFrota.some(r=>r.carroId===id && !r.devolvido)){
+    mostrarToast('Atenção: este veículo está em uso. Registre a devolução antes de excluir.', 'erro');
+    return;
+  }
+  const temHistorico = dados.retiradasFrota.some(r=>r.carroId===id);
+  const ok = await confirmarAcao(temHistorico
+    ? `Excluir "${c.modelo}" (placa ${c.placa}) do cadastro? O histórico de retirada/devolução será preservado. Deseja continuar?`
+    : `Excluir "${c.modelo}" (placa ${c.placa}) do cadastro de frota? Essa ação não pode ser desfeita.`);
   if(!ok) return;
   dados.carros = dados.carros.filter(x=>x.id!==id);
-  await salvarDados();
-  renderTudo();
+  await salvarEAtualizar();
   mostrarToast('Carro excluído do cadastro.', 'sucesso');
 }
 
-/* =============== EXPORTAR EXCEL — FROTA =============== */
-function exportarExcelFrota(){
-  if(typeof XLSX === 'undefined'){
-    mostrarToast('A biblioteca de Excel não carregou. Verifique sua conexão com a internet e tente novamente.', 'erro');
-    return;
-  }
-  const frotaSheet = dados.carros.map(c=>({
-    "Modelo": c.modelo, "Espaço": c.nome || '', "Placa": c.placa
-  }));
-  const retiradasFrotaSheet = dados.retiradasFrota.map(r=>({
-    "Veículo": r.carroModelo, "Espaço": r.carroNome || '', "Placa": r.placa,
-    "Quem pegou": r.funcionarioNome, "Data retirada": `${r.dia}/${r.mes}/${r.ano}`, "Hora retirada": r.hora,
-    "Status": r.devolvido ? "Devolvido" : "Em aberto", "Quem devolveu": r.devolvido ? (r.devolvidoPorNome || r.funcionarioNome) : '',
-    "Data devolução": r.devolvido ? `${r.devDia}/${r.devMes}/${r.devAno}` : '', "Hora devolução": r.devolvido ? r.devHora : ''
-  }));
-  try{
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(frotaSheet), "Frota");
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(retiradasFrotaSheet), "Retiradas Frota");
-    const dataStr = new Date().toISOString().slice(0,10);
-    const nomeArquivo = `frota-${dataStr}.xlsx`;
-    const wbout = XLSX.write(wb, { bookType:'xlsx', type:'array' });
-    const blob = new Blob([wbout], { type:'application/octet-stream' });
-    const url = URL.createObjectURL(blob);
-    mostrarLinkDownload(url, nomeArquivo, 'Excel');
-  }catch(e){
-    console.error("Erro ao exportar Excel da frota:", e);
-    mostrarToast('Não foi possível gerar o arquivo Excel agora. Tente novamente.', 'erro');
-  }
-}
+/* =============== LIMPAR REGISTROS DEVOLVIDOS =============== */
+// No fechamento do mês, limpa somente o que já foi devolvido.
+// O que ainda está em aberto permanece registrado normalmente.
+async function limparDevolvidos(chave, msg){
+  const lista = dados[chave];
+  if(!Array.isArray(lista) || lista.length===0){ mostrarToast(msg.vazio, 'erro'); return; }
 
-function formatarDuracao(ini, fim){
-  let ms = fim - ini;
-  if(ms < 0) ms = 0;
-  const min = Math.floor(ms/60000);
-  const dias = Math.floor(min/1440);
-  const horas = Math.floor((min%1440)/60);
-  const minutos = min%60;
-  let partes = [];
-  if(dias) partes.push(dias+'d');
-  if(horas) partes.push(horas+'h');
-  partes.push(minutos+'min');
-  return partes.join(' ');
-}
+  const devolvidos = lista.filter(r=>r.devolvido).length;
+  const emAberto = lista.length - devolvidos;
+  if(devolvidos===0){ mostrarToast(msg.semDevolvidos, 'erro'); return; }
 
-async function limparRegistrosRetiradas(){
-  if(!Array.isArray(dados.retiradas) || dados.retiradas.length===0){
-    mostrarToast('Não há registros de retirada para limpar.', 'erro');
-    return;
-  }
-
-  // No fechamento do mês, limpa somente o que já foi devolvido.
-  // As retiradas ainda em aberto permanecem na planilha e continuam aparecendo em posse.
-  const devolvidos = dados.retiradas.filter(r=>r.devolvido);
-  const emAberto = dados.retiradas.filter(r=>!r.devolvido);
-
-  if(devolvidos.length===0){
-    mostrarToast('Não há registros devolvidos para limpar. As retiradas em aberto continuam na planilha.', 'erro');
-    return;
-  }
-
-  const ok = await confirmarAcao(
-    `Limpar ${devolvidos.length} registro(s) já devolvido(s)?\n\nAs ${emAberto.length} retirada(s) que ainda estão em aberto NÃO serão apagadas e continuarão aparecendo na planilha e em “Ferramentas em posse”.\n\nFuncionários, materiais e estoque também NÃO serão apagados. Faça um backup antes se quiser guardar o histórico deste mês.`
-  );
+  const ok = await confirmarAcao(msg.confirmar(devolvidos, emAberto));
   if(!ok) return;
 
-  dados.retiradas = dados.retiradas.filter(r=>!r.devolvido);
-  await salvarDados();
-  renderTudo();
-  mostrarToast(`Histórico limpo: ${devolvidos.length} devolvido(s) removido(s). ${emAberto.length} retirada(s) em aberto permanecem.`, 'sucesso');
+  dados[chave] = dados[chave].filter(r=>!r.devolvido);
+  await salvarEAtualizar();
+  mostrarToast(msg.sucesso(devolvidos, emAberto), 'sucesso');
 }
 
-async function limparRegistrosRetiradasFrota(){
-  if(!Array.isArray(dados.retiradasFrota) || dados.retiradasFrota.length===0){
-    mostrarToast('Não há registros de retirada de frota para limpar.', 'erro');
-    return;
-  }
-
-  // Na frota, limpa somente os registros de veículos que já foram devolvidos.
-  // Os carros que ainda estão em uso permanecem registrados normalmente.
-  const devolvidos = dados.retiradasFrota.filter(r=>r.devolvido);
-  const emAberto = dados.retiradasFrota.filter(r=>!r.devolvido);
-
-  if(devolvidos.length===0){
-    mostrarToast('Não há registros de carros devolvidos para limpar. Os veículos em uso continuam registrados.', 'erro');
-    return;
-  }
-
-  const ok = await confirmarAcao(
-    `Limpar ${devolvidos.length} registro(s) de veículo(s) já devolvido(s)?\n\nOs ${emAberto.length} veículo(s) que ainda estão em aberto NÃO serão apagados e continuarão aparecendo na frota.\n\nCarros, funcionários e registros de ferramentas NÃO serão afetados. Faça um backup antes se quiser guardar o histórico deste mês.`
-  );
-  if(!ok) return;
-
-  dados.retiradasFrota = dados.retiradasFrota.filter(r=>!r.devolvido);
-  await salvarDados();
-  renderTudo();
-  mostrarToast(`Histórico da frota limpo: ${devolvidos.length} devolvido(s) removido(s). ${emAberto.length} veículo(s) em aberto permanecem.`, 'sucesso');
+function limparRegistrosRetiradas(){
+  return limparDevolvidos('retiradas', {
+    vazio: 'Não há registros de retirada para limpar.',
+    semDevolvidos: 'Não há registros devolvidos para limpar. As retiradas em aberto continuam na planilha.',
+    confirmar: (d,a)=>`Limpar ${d} registro(s) já devolvido(s)?\n\nAs ${a} retirada(s) que ainda estão em aberto NÃO serão apagadas e continuarão aparecendo na planilha e em “Ferramentas em posse”.\n\nFuncionários, materiais e estoque também NÃO serão apagados. Faça um backup antes se quiser guardar o histórico deste mês.`,
+    sucesso: (d,a)=>`Histórico limpo: ${d} devolvido(s) removido(s). ${a} retirada(s) em aberto permanecem.`
+  });
 }
 
+function limparRegistrosRetiradasFrota(){
+  return limparDevolvidos('retiradasFrota', {
+    vazio: 'Não há registros de retirada de frota para limpar.',
+    semDevolvidos: 'Não há registros de carros devolvidos para limpar. Os veículos em uso continuam registrados.',
+    confirmar: (d,a)=>`Limpar ${d} registro(s) de veículo(s) já devolvido(s)?\n\nOs ${a} veículo(s) que ainda estão em aberto NÃO serão apagados e continuarão aparecendo na frota.\n\nCarros, funcionários e registros de ferramentas NÃO serão afetados. Faça um backup antes se quiser guardar o histórico deste mês.`,
+    sucesso: (d,a)=>`Histórico da frota limpo: ${d} devolvido(s) removido(s). ${a} veículo(s) em aberto permanecem.`
+  });
+}
+
+/* =============== VIEW: PLANILHA =============== */
 function renderPlanilha(){
   const tbody = document.querySelector('#tabela-retiradas tbody');
-  if(!tbody) return;
-  if(!dados.retiradas.length){
-    tbody.innerHTML = `<tr><td colspan="8" class="empty-note">Nenhum registro ainda.</td></tr>`;
-  }else{
-    tbody.innerHTML = [...dados.retiradas].reverse().map(r=>{
-      const retiradaData = new Date(r.ano, r.mes-1, r.dia, ...r.hora.split(':'));
-      let devolucaoTxt = '—', tempoTxt = '—', statusHtml;
-      if(r.devolvido){
-        devolucaoTxt = `${r.devDia}/${r.devMes}/${r.devAno} às ${r.devHora}`;
-        const devolucaoData = new Date(r.devAno, r.devMes-1, r.devDia, ...r.devHora.split(':'));
-        tempoTxt = formatarDuracao(retiradaData, devolucaoData);
-        statusHtml = `<span class="status-badge devolvido">Devolvido</span> <span class="stamp">OK</span>`;
-      }else{
-        statusHtml = `<span class="status-badge aberto">Em aberto</span>`;
-      }
-      return `<tr>
-        <td>${r.funcionarioNome}</td>
-        <td>${r.materialNome}</td>
+  tbody.innerHTML = dados.retiradas.length
+    ? [...dados.retiradas].reverse().map(r=>`<tr>
+        <td>${esc(r.funcionarioNome)}</td>
+        <td>${esc(r.materialNome)}</td>
         <td>${r.quantidade}</td>
-        <td>${r.dia}/${r.mes}/${r.ano} ${r.hora}</td>
-        <td>${statusHtml}</td>
-        <td>${devolucaoTxt}</td>
-        <td>${tempoTxt}</td>
-      </tr>`;
-    }).join('');
-  }
+        <td>${txtRetirada(r)}</td>
+        <td>${statusHtml(r)}</td>
+        <td>${r.devolvido ? `${r.devDia}/${r.devMes}/${r.devAno} às ${r.devHora}` : '—'}</td>
+        <td>${tempoRegistro(r)}</td>
+      </tr>`).join('')
+    : linhaVazia(7, 'Nenhum registro ainda.');
 
-  const tbody2 = document.querySelector('#tabela-estoque tbody');
-  if(tbody2){
-    tbody2.innerHTML = dados.materiais.length
-      ? ordenarPorNome(dados.materiais).map(m=>`<tr>
-          <td>${m.nome}</td><td>${m.total}</td><td>${m.disponivel}</td>
-          <td>${m.disponivel>0 ? '<span class="status-badge devolvido">Em estoque</span>' : '<span class="status-badge aberto">Fora de estoque</span>'}</td>
-          <td class="acoes-cell no-print"><button type="button" class="table-action-btn" onclick="abrirGerenciarMaterial('${m.id}')">Gerenciar</button></td>
-        </tr>`).join('')
-      : `<tr><td colspan="5" class="empty-note">Nenhum material cadastrado.</td></tr>`;
-  }
+  const tbodyEstoque = document.querySelector('#tabela-estoque tbody');
+  tbodyEstoque.innerHTML = dados.materiais.length
+    ? ordenarPorNome(dados.materiais).map(m=>`<tr>
+        <td>${esc(m.nome)}</td><td>${m.total}</td><td>${m.disponivel}</td>
+        <td>${m.disponivel>0 ? '<span class="status-badge devolvido">Em estoque</span>' : '<span class="status-badge aberto">Fora de estoque</span>'}</td>
+        <td class="acoes-cell no-print"><button type="button" class="btn-sm" onclick="abrirGerenciarMaterial('${esc(m.id)}')">Gerenciar</button></td>
+      </tr>`).join('')
+    : linhaVazia(5, 'Nenhum material cadastrado.');
 }
 
-/* =============== GERENCIAR MATERIAL (remover unidades / excluir) =============== */
+/* =============== GERENCIAR MATERIAL (adicionar / remover unidades / excluir) =============== */
+const materialDoModal = () => dados.materiais.find(x=>x.id===$('modal-material-overlay').dataset.materialId);
+
+// Lê a quantidade do modal; retorna null (e avisa) se não for um inteiro positivo.
+function lerQtdModal(){
+  const qtd = Number($('modal-material-qtd').value);
+  if(!Number.isInteger(qtd) || qtd<=0){ mostrarToast('Informe uma quantidade inteira válida.', 'erro'); return null; }
+  return qtd;
+}
+
 function abrirGerenciarMaterial(id){
   const m = dados.materiais.find(x=>x.id===id);
   if(!m) return;
   if(!validarSenhaGerenciamento()) return;
-  const overlay = document.getElementById('modal-material-overlay');
+  const overlay = $('modal-material-overlay');
   overlay.dataset.materialId = id;
-  document.getElementById('modal-material-titulo').textContent = m.nome;
-  document.getElementById('modal-material-info').textContent = `Total cadastrado: ${m.total}  ·  Disponível agora: ${m.disponivel}`;
+  $('modal-material-titulo').textContent = m.nome;
+  $('modal-material-info').textContent = `Total cadastrado: ${m.total}  ·  Disponível agora: ${m.disponivel}`;
 
-  const inp = document.getElementById('modal-material-qtd');
+  // O campo fica sempre habilitado: mesmo com tudo em posse, ainda é possível ADICIONAR unidades.
+  const inp = $('modal-material-qtd');
+  inp.disabled = false;
+  inp.value = 1;
   const emPosse = m.total - m.disponivel;
-  const aviso = document.getElementById('modal-material-aviso');
-  if(m.disponivel > 0){
-    inp.disabled = false;
-    inp.min = 1; inp.max = m.disponivel; inp.value = 1;
-    aviso.textContent = emPosse>0 ? `${emPosse} unidade(s) está(ão) em posse de funcionários e não pode(m) ser removida(s) até a devolução.` : '';
-  }else{
-    inp.disabled = true; inp.value = 0;
-    aviso.textContent = 'Todas as unidades estão em posse de funcionários. Aguarde a devolução para remover quantidade, ou exclua o material do cadastro.';
-  }
+  $('modal-material-aviso').textContent = m.disponivel > 0
+    ? (emPosse>0 ? `${emPosse} unidade(s) está(ão) em posse de funcionários e não pode(m) ser removida(s) até a devolução.` : '')
+    : 'Todas as unidades estão em posse de funcionários. Aguarde a devolução para remover quantidade, ou exclua o material do cadastro.';
   overlay.classList.remove('hidden');
 }
 
 function fecharModalMaterial(){
-  document.getElementById('modal-material-overlay').classList.add('hidden');
+  $('modal-material-overlay').classList.add('hidden');
 }
 
 async function adicionarQtdMaterialModal(){
-  const overlay = document.getElementById('modal-material-overlay');
-  const id = overlay.dataset.materialId;
-  const m = dados.materiais.find(x=>x.id===id);
+  const m = materialDoModal();
   if(!m) return;
-
-  const qtd = Number(document.getElementById('modal-material-qtd').value);
-  if(!Number.isInteger(qtd) || qtd<=0){ mostrarToast('Informe uma quantidade inteira válida.', 'erro'); return; }
+  const qtd = lerQtdModal();
+  if(qtd===null) return;
 
   m.total += qtd;
   m.disponivel += qtd;
@@ -491,13 +461,10 @@ async function adicionarQtdMaterialModal(){
 }
 
 async function removerQtdMaterialModal(){
-  const overlay = document.getElementById('modal-material-overlay');
-  const id = overlay.dataset.materialId;
-  const m = dados.materiais.find(x=>x.id===id);
+  const m = materialDoModal();
   if(!m) return;
-
-  const qtd = Number(document.getElementById('modal-material-qtd').value);
-  if(!qtd || qtd<=0){ mostrarToast('Informe uma quantidade válida.', 'erro'); return; }
+  const qtd = lerQtdModal();
+  if(qtd===null) return;
   if(qtd > m.disponivel){
     mostrarToast(`Só é possível remover até ${m.disponivel} unidade(s) — o restante está em posse de funcionários.`, 'erro');
     return;
@@ -508,9 +475,7 @@ async function removerQtdMaterialModal(){
 
   m.total -= qtd;
   m.disponivel -= qtd;
-  if(m.total <= 0){
-    dados.materiais = dados.materiais.filter(x=>x.id!==id);
-  }
+  if(m.total <= 0) dados.materiais = dados.materiais.filter(x=>x.id!==m.id);
   await salvarDados();
   fecharModalMaterial();
   renderTudo();
@@ -518,19 +483,16 @@ async function removerQtdMaterialModal(){
 }
 
 async function excluirMaterialModal(){
-  const overlay = document.getElementById('modal-material-overlay');
-  const id = overlay.dataset.materialId;
-  const m = dados.materiais.find(x=>x.id===id);
+  const m = materialDoModal();
   if(!m) return;
 
   const emPosse = m.total - m.disponivel;
-  const aviso = emPosse>0
+  const ok = await confirmarAcao(emPosse>0
     ? `Atenção: ${emPosse} unidade(s) de "${m.nome}" está(ão) em posse de funcionários no momento. Excluir o material do cadastro não apaga o histórico de retiradas já feitas, mas ele deixará de aparecer nas listas de estoque e retirada. Deseja continuar?`
-    : `Excluir "${m.nome}" do cadastro de materiais? Essa ação não pode ser desfeita.`;
-  const ok = await confirmarAcao(aviso);
+    : `Excluir "${m.nome}" do cadastro de materiais? Essa ação não pode ser desfeita.`);
   if(!ok) return;
 
-  dados.materiais = dados.materiais.filter(x=>x.id!==id);
+  dados.materiais = dados.materiais.filter(x=>x.id!==m.id);
   await salvarDados();
   fecharModalMaterial();
   renderTudo();
@@ -542,91 +504,85 @@ async function excluirFuncionario(id){
   const f = dados.funcionarios.find(x=>x.id===id);
   if(!f) return;
 
-  const emPosse = dados.retiradas.filter(r=>r.funcionarioId===id && !r.devolvido).length;
-  const aviso = emPosse>0
+  const { emPosse } = resumoFuncionario(f);
+  const ok = await confirmarAcao(emPosse>0
     ? `Atenção: ${f.nome} está com ${emPosse} item(ns) em posse no momento. Excluir o cadastro não apaga o histórico de retiradas, mas ele deixará de aparecer nas listas de seleção. Deseja continuar?`
-    : `Excluir "${f.nome}" do cadastro de funcionários? Essa ação não pode ser desfeita.`;
-  const ok = await confirmarAcao(aviso);
+    : `Excluir "${f.nome}" do cadastro de funcionários? Essa ação não pode ser desfeita.`);
   if(!ok) return;
 
   dados.funcionarios = dados.funcionarios.filter(x=>x.id!==id);
-  await salvarDados();
-  renderTudo();
+  await salvarEAtualizar();
   mostrarToast('Funcionário excluído do cadastro.', 'sucesso');
 }
 
 /* =============== AÇÕES: CADASTRO =============== */
 async function cadastrarMaterial(){
-  const nomeInp = document.getElementById('inp-novo-material');
-  const qtdInp = document.getElementById('inp-novo-qtd');
+  const nomeInp = $('inp-novo-material');
+  const qtdInp = $('inp-novo-qtd');
   const nome = nomeInp.value.trim();
   const qtd = Number(qtdInp.value);
-  if(!nome || !qtd || qtd<=0){ mostrarToast('Informe um nome e uma quantidade válida.', 'erro'); return; }
+  if(!nome || !Number.isInteger(qtd) || qtd<=0){ mostrarToast('Informe um nome e uma quantidade válida.', 'erro'); return; }
 
-  const existente = dados.materiais.find(m=>m.nome.toLowerCase()===nome.toLowerCase());
+  const existente = dados.materiais.find(m=>String(m.nome).toLowerCase()===nome.toLowerCase());
   if(existente){
     existente.total += qtd;
     existente.disponivel += qtd;
   }else{
     dados.materiais.push({ id: uid(), nome, total: qtd, disponivel: qtd });
   }
-  nomeInp.value=''; qtdInp.value=1;
-  await salvarDados();
-  renderTudo();
+  nomeInp.value = ''; qtdInp.value = 1;
+  await salvarEAtualizar();
   mostrarToast('Material cadastrado com sucesso.', 'sucesso');
 }
 
 async function cadastrarFuncionario(){
-  const inp = document.getElementById('inp-novo-funcionario');
+  const inp = $('inp-novo-funcionario');
   const nome = inp.value.trim();
   if(!nome){ mostrarToast('Informe o nome do funcionário.', 'erro'); return; }
-  if(dados.funcionarios.some(f=>f.nome.toLowerCase()===nome.toLowerCase())){
+  if(dados.funcionarios.some(f=>String(f.nome).toLowerCase()===nome.toLowerCase())){
     mostrarToast('Esse funcionário já está cadastrado.', 'erro'); return;
   }
   dados.funcionarios.push({ id: uid(), nome });
-  inp.value='';
-  await salvarDados();
-  renderTudo();
+  inp.value = '';
+  await salvarEAtualizar();
   mostrarToast('Funcionário cadastrado com sucesso.', 'sucesso');
 }
 
-/* =============== AÇÕES: RETIRADA / DEVOLUÇÃO =============== */
-/* =============== FOTO DE CONFIRMAÇÃO (assinatura de quem pegou) =============== */
+/* =============== AÇÕES: RETIRADA / DEVOLUÇÃO DE FERRAMENTAS =============== */
 async function registrarRetirada(ev){
   ev.preventDefault();
-  const selF = document.getElementById('sel-funcionario');
-  const selM = document.getElementById('sel-material');
-  const qtdInp = document.getElementById('inp-quantidade');
-  const funcionario = dados.funcionarios.find(f=>f.id===selF.value);
-  const material = dados.materiais.find(m=>m.id===selM.value);
+  const qtdInp = $('inp-quantidade');
+  const funcionario = dados.funcionarios.find(f=>f.id===$('sel-funcionario').value);
+  const material = dados.materiais.find(m=>m.id===$('sel-material').value);
   const quantidade = Number(qtdInp.value);
 
   if(!funcionario || !material){ mostrarToast('Cadastre um funcionário e um material antes de registrar.', 'erro'); return; }
-  if(!quantidade || quantidade<=0 || quantidade>material.disponivel){
+  if(!Number.isInteger(quantidade) || quantidade<=0 || quantidade>material.disponivel){
     mostrarToast('Quantidade inválida ou maior do que o disponível em estoque.', 'erro'); return;
   }
-  const agora = new Date();
-  const registro = {
+
+  material.disponivel -= quantidade;
+  dados.retiradas.push({
     id: uid(),
     funcionarioId: funcionario.id,
     funcionarioNome: funcionario.nome,
     materialId: material.id,
     materialNome: material.nome,
     quantidade,
-    dia: String(agora.getDate()).padStart(2,'0'),
-    mes: String(agora.getMonth()+1).padStart(2,'0'),
-    ano: agora.getFullYear(),
-    hora: `${String(agora.getHours()).padStart(2,'0')}:${String(agora.getMinutes()).padStart(2,'0')}`,
+    ...carimboAgora(),
     devolvido: false,
     devDia:null, devMes:null, devAno:null, devHora:null
-  };
-
-  material.disponivel -= quantidade;
-  dados.retiradas.push(registro);
+  });
   qtdInp.value = 1;
-  await salvarDados();
-  renderTudo();
+  await salvarEAtualizar();
   mostrarToast(`Retirada registrada: ${funcionario.nome} pegou ${quantidade}x ${material.nome}.`, 'sucesso');
+}
+
+// Preenche os campos de devolução (devDia, devMes, devAno, devHora).
+function marcarDevolvido(registro){
+  const c = carimboAgora();
+  registro.devolvido = true;
+  registro.devDia = c.dia; registro.devMes = c.mes; registro.devAno = c.ano; registro.devHora = c.hora;
 }
 
 async function registrarDevolucao(id){
@@ -634,75 +590,56 @@ async function registrarDevolucao(id){
   if(!registro || registro.devolvido) return;
 
   const ok = await confirmarAcao(`Confirmar devolução de "${registro.materialNome}" por ${registro.funcionarioNome}?`);
-  if(!ok) return;
+  if(!ok || registro.devolvido) return;
 
-  const agora = new Date();
-  registro.devolvido = true;
-  registro.devDia = String(agora.getDate()).padStart(2,'0');
-  registro.devMes = String(agora.getMonth()+1).padStart(2,'0');
-  registro.devAno = agora.getFullYear();
-  registro.devHora = `${String(agora.getHours()).padStart(2,'0')}:${String(agora.getMinutes()).padStart(2,'0')}`;
-
+  marcarDevolvido(registro);
   const material = dados.materiais.find(m=>m.id===registro.materialId);
-  if(material){
-    material.disponivel = Math.min(material.total, material.disponivel + registro.quantidade);
-  }
+  if(material) material.disponivel = Math.min(material.total, material.disponivel + registro.quantidade);
 
-  await salvarDados();
-  renderTudo();
+  await salvarEAtualizar();
   mostrarToast(`Devolução registrada: ${registro.materialNome} — ${registro.funcionarioNome}.`, 'sucesso');
 }
 
 /* =============== D1 — RETIRADA / DEVOLUÇÃO DE VEÍCULOS =============== */
 function alternarD1(tipo){
   const ferramentas = tipo === 'ferramentas';
-  document.getElementById('form-retirada').classList.toggle('hidden', !ferramentas);
-  document.getElementById('form-retirada-frota').classList.toggle('hidden', ferramentas);
-  document.getElementById('d1-btn-ferramentas').classList.toggle('active', ferramentas);
-  document.getElementById('d1-btn-frota').classList.toggle('active', !ferramentas);
+  $('form-retirada').classList.toggle('hidden', !ferramentas);
+  $('form-retirada-frota').classList.toggle('hidden', ferramentas);
+  $('d1-btn-ferramentas').classList.toggle('active', ferramentas);
+  $('d1-btn-frota').classList.toggle('active', !ferramentas);
   if(!ferramentas) renderFrotaSelects();
 }
 
 function renderFrotaSelects(){
-  const selF = document.getElementById('sel-funcionario-frota');
-  const selC = document.getElementById('sel-carro-frota');
-  if(!selF || !selC) return;
-  const fAtual = selF.value, cAtual = selC.value;
-  const funcionarios = ordenarPorNome(dados.funcionarios);
-  selF.innerHTML = funcionarios.length
-    ? funcionarios.map(f=>`<option value="${f.id}">${f.nome}</option>`).join('')
-    : `<option value="">— cadastre um funcionário —</option>`;
-
+  const selF = $('sel-funcionario-frota');
+  const selC = $('sel-carro-frota');
   const emUso = new Set(dados.retiradasFrota.filter(r=>!r.devolvido).map(r=>r.carroId));
   const disponiveis = dados.carros.filter(c=>!emUso.has(c.id));
-  selC.innerHTML = disponiveis.length
-    ? disponiveis.map(c=>`<option value="${c.id}">${c.modelo} — ${c.placa}${c.nome ? ` (${c.nome})` : ''}</option>`).join('')
-    : `<option value="">— todos os veículos estão em uso —</option>`;
-  if([...selF.options].some(o=>o.value===fAtual)) selF.value=fAtual;
-  if([...selC.options].some(o=>o.value===cAtual)) selC.value=cAtual;
-  const btn = document.querySelector('#form-retirada-frota .primary');
-  if(btn) btn.disabled = !dados.funcionarios.length || !disponiveis.length;
+
+  preencherSelect(selF, opcoesFuncionarios(), selF.value);
+  preencherSelect(selC, disponiveis.length
+    ? disponiveis.map(c=>`<option value="${esc(c.id)}">${esc(c.modelo)} — ${esc(c.placa)}${c.nome ? ` (${esc(c.nome)})` : ''}</option>`).join('')
+    : `<option value="">— todos os veículos estão em uso —</option>`, selC.value);
+
+  document.querySelector('#form-retirada-frota .primary').disabled = !dados.funcionarios.length || !disponiveis.length;
 }
 
 async function registrarRetiradaFrota(ev){
   ev.preventDefault();
-  const funcionario = dados.funcionarios.find(f=>f.id===document.getElementById('sel-funcionario-frota').value);
-  const carro = dados.carros.find(c=>c.id===document.getElementById('sel-carro-frota').value);
+  const funcionario = dados.funcionarios.find(f=>f.id===$('sel-funcionario-frota').value);
+  const carro = dados.carros.find(c=>c.id===$('sel-carro-frota').value);
   if(!funcionario || !carro){ mostrarToast('Cadastre um funcionário e um veículo antes de registrar.', 'erro'); return; }
   if(dados.retiradasFrota.some(r=>r.carroId===carro.id && !r.devolvido)){
     mostrarToast('Esse veículo já está em uso.', 'erro'); return;
   }
-  const agora = new Date();
   dados.retiradasFrota.push({
     id: uid(), carroId: carro.id, carroModelo: carro.modelo, carroNome: carro.nome || '', placa: carro.placa,
     funcionarioId: funcionario.id, funcionarioNome: funcionario.nome,
     devolvido: false, devolvidoPorId: null, devolvidoPorNome: null,
-    dia:String(agora.getDate()).padStart(2,'0'), mes:String(agora.getMonth()+1).padStart(2,'0'), ano:agora.getFullYear(),
-    hora:`${String(agora.getHours()).padStart(2,'0')}:${String(agora.getMinutes()).padStart(2,'0')}`,
+    ...carimboAgora(),
     devDia:null, devMes:null, devAno:null, devHora:null
   });
-  await salvarDados();
-  renderTudo();
+  await salvarEAtualizar();
   mostrarToast(`Retirada registrada: ${funcionario.nome} pegou ${carro.modelo} — ${carro.placa}.`, 'sucesso');
 }
 
@@ -712,87 +649,90 @@ async function registrarDevolucaoFrota(id){
   const f = dados.funcionarios.find(x=>x.id===registro.funcionarioId);
   if(!f){ mostrarToast('O funcionário que pegou este veículo não está mais cadastrado.', 'erro'); return; }
   const ok = await confirmarAcao(`Confirmar devolução de "${registro.carroModelo} — ${registro.placa}" por ${f.nome}?`);
-  if(!ok) return;
-  const agora = new Date();
-  registro.devolvido = true;
+  if(!ok || registro.devolvido) return;
+
+  marcarDevolvido(registro);
   registro.devolvidoPorId = f.id;
   registro.devolvidoPorNome = f.nome;
-  registro.devDia=String(agora.getDate()).padStart(2,'0');
-  registro.devMes=String(agora.getMonth()+1).padStart(2,'0');
-  registro.devAno=agora.getFullYear();
-  registro.devHora=`${String(agora.getHours()).padStart(2,'0')}:${String(agora.getMinutes()).padStart(2,'0')}`;
-  await salvarDados(); renderTudo();
+  await salvarEAtualizar();
   mostrarToast(`Devolução registrada: ${f.nome} devolveu ${registro.carroModelo} — ${registro.placa}.`, 'sucesso');
 }
 
 function renderFrotaPosse(){
-  const el=document.getElementById('lista-posse-frota'); if(!el) return;
-  const ativos=dados.retiradasFrota.filter(r=>!r.devolvido);
-  if(!ativos.length){ el.innerHTML='<p class="empty-note">Nenhum veículo em uso no momento.</p>'; return; }
-  el.innerHTML=ativos.map(r=>`<div class="posse-card">
-    <div class="info"><b>${r.funcionarioNome}</b> — ${r.carroModelo} · ${r.placa}<div class="meta">retirado em ${r.dia}/${r.mes}/${r.ano} às ${r.hora}</div></div>
-    <div class="acoes"><button class="devolver-btn" onclick="registrarDevolucaoFrota('${r.id}')">Registrar devolução</button></div>
-  </div>`).join('');
+  const ativos = dados.retiradasFrota.filter(r=>!r.devolvido);
+  $('lista-posse-frota').innerHTML = ativos.length
+    ? ativos.map(r=>cartaoPosse(r, `${esc(r.carroModelo)} · ${esc(r.placa)}`, 'registrarDevolucaoFrota')).join('')
+    : '<p class="empty-note">Nenhum veículo em uso no momento.</p>';
 }
 
 function renderFrotaHistorico(){
-  const tbody=document.querySelector('#tabela-retiradas-frota tbody'); if(!tbody) return;
-  if(!dados.retiradasFrota.length){ tbody.innerHTML='<tr><td colspan="7" class="empty-note">Nenhum registro de veículo ainda.</td></tr>'; return; }
-  tbody.innerHTML=[...dados.retiradasFrota].reverse().map(r=>{
-    const ini=new Date(r.ano,r.mes-1,r.dia,...r.hora.split(':'));
-    let dev='—', tempo='—', status='<span class="status-badge aberto">Em aberto</span>';
-    if(r.devolvido){ const fim=new Date(r.devAno,r.devMes-1,r.devDia,...r.devHora.split(':')); dev=`${r.devDia}/${r.devMes}/${r.devAno} ${r.devHora}`; tempo=formatarDuracao(ini,fim); status='<span class="status-badge devolvido">Devolvido</span> <span class="stamp">OK</span>'; }
-    return `<tr><td>${r.carroModelo}${r.carroNome?` (${r.carroNome})`:''}</td><td>${r.placa}</td><td>${r.funcionarioNome}</td><td>${r.dia}/${r.mes}/${r.ano} ${r.hora}</td><td>${status}</td><td>${dev}</td><td>${tempo}</td></tr>`;
-  }).join('');
+  const tbody = document.querySelector('#tabela-retiradas-frota tbody');
+  tbody.innerHTML = dados.retiradasFrota.length
+    ? [...dados.retiradasFrota].reverse().map(r=>`<tr>
+        <td>${esc(r.carroModelo)}${r.carroNome ? ` (${esc(r.carroNome)})` : ''}</td>
+        <td>${esc(r.placa)}</td>
+        <td>${esc(r.funcionarioNome)}</td>
+        <td>${txtRetirada(r)}</td>
+        <td>${statusHtml(r)}</td>
+        <td>${r.devolvido ? txtDevolucao(r) : '—'}</td>
+        <td>${tempoRegistro(r)}</td>
+      </tr>`).join('')
+    : linhaVazia(7, 'Nenhum registro de veículo ainda.');
 }
 
 /* =============== EXPORTAR EXCEL =============== */
-function exportarExcel(){
+function gerarExcel(abas, nomeArquivo, contexto){
   if(typeof XLSX === 'undefined'){
     mostrarToast('A biblioteca de Excel não carregou. Verifique sua conexão com a internet e tente novamente.', 'erro');
     return;
   }
-  const retiradasSheet = dados.retiradas.map(r=>({
-    "Funcionário": r.funcionarioNome,
-    "Material": r.materialNome,
-    "Quantidade": r.quantidade,
-    "Data retirada": `${r.dia}/${r.mes}/${r.ano}`,
-    "Hora retirada": r.hora,
-    "Status": r.devolvido ? "Devolvido" : "Em aberto",
-    "Data devolução": r.devolvido ? `${r.devDia}/${r.devMes}/${r.devAno}` : "",
-    "Hora devolução": r.devolvido ? r.devHora : ""
-  }));
-  const estoqueSheet = dados.materiais.map(m=>({
-    "Material": m.nome, "Quantidade total": m.total, "Disponível": m.disponivel,
-    "Status": m.disponivel>0 ? "Em estoque" : "Fora de estoque"
-  }));
-  const funcionariosSheet = dados.funcionarios.map(f=>{
-    const retiradasFunc = dados.retiradas.filter(r=>r.funcionarioId===f.id);
-    return {
-      "Funcionário": f.nome,
-      "Itens em posse agora": retiradasFunc.filter(r=>!r.devolvido).length,
-      "Total de retiradas já registradas": retiradasFunc.length
-    };
-  });
-
   try{
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(retiradasSheet), "Retiradas");
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(estoqueSheet), "Estoque");
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(funcionariosSheet), "Funcionarios");
-    const dataStr = new Date().toISOString().slice(0,10);
-    const nomeArquivo = `almoxarifado-${dataStr}.xlsx`;
+    abas.forEach(([nome, linhas])=>XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(linhas), nome));
     const wbout = XLSX.write(wb, { bookType:'xlsx', type:'array' });
-    const blob = new Blob([wbout], { type:'application/octet-stream' });
-    const url = URL.createObjectURL(blob);
-    mostrarLinkDownload(url, nomeArquivo, 'Excel');
+    mostrarLinkDownload(new Blob([wbout], { type:'application/octet-stream' }), nomeArquivo, 'Excel');
   }catch(e){
-    console.error("Erro ao exportar Excel:", e);
+    console.error(`Erro ao exportar Excel${contexto}:`, e);
     mostrarToast('Não foi possível gerar o arquivo Excel agora. Tente novamente.', 'erro');
   }
 }
 
-/* =============== BAIXAR PDF (retiradas / estoque / funcionários / tudo) =============== */
+function exportarExcel(){
+  gerarExcel([
+    ["Retiradas", dados.retiradas.map(r=>({
+      "Funcionário": r.funcionarioNome,
+      "Material": r.materialNome,
+      "Quantidade": r.quantidade,
+      "Data retirada": `${r.dia}/${r.mes}/${r.ano}`,
+      "Hora retirada": r.hora,
+      "Status": r.devolvido ? "Devolvido" : "Em aberto",
+      "Data devolução": r.devolvido ? `${r.devDia}/${r.devMes}/${r.devAno}` : "",
+      "Hora devolução": r.devolvido ? r.devHora : ""
+    }))],
+    ["Estoque", dados.materiais.map(m=>({
+      "Material": m.nome, "Quantidade total": m.total, "Disponível": m.disponivel,
+      "Status": m.disponivel>0 ? "Em estoque" : "Fora de estoque"
+    }))],
+    ["Funcionarios", dados.funcionarios.map(f=>{
+      const { total, emPosse } = resumoFuncionario(f);
+      return { "Funcionário": f.nome, "Itens em posse agora": emPosse, "Total de retiradas já registradas": total };
+    })]
+  ], `almoxarifado-${hoje()}.xlsx`, '');
+}
+
+function exportarExcelFrota(){
+  gerarExcel([
+    ["Frota", dados.carros.map(c=>({ "Modelo": c.modelo, "Espaço": c.nome || '', "Placa": c.placa }))],
+    ["Retiradas Frota", dados.retiradasFrota.map(r=>({
+      "Veículo": r.carroModelo, "Espaço": r.carroNome || '', "Placa": r.placa,
+      "Quem pegou": r.funcionarioNome, "Data retirada": `${r.dia}/${r.mes}/${r.ano}`, "Hora retirada": r.hora,
+      "Status": r.devolvido ? "Devolvido" : "Em aberto", "Quem devolveu": r.devolvido ? (r.devolvidoPorNome || r.funcionarioNome) : '',
+      "Data devolução": r.devolvido ? `${r.devDia}/${r.devMes}/${r.devAno}` : '', "Hora devolução": r.devolvido ? r.devHora : ''
+    }))]
+  ], `frota-${hoje()}.xlsx`, ' da frota');
+}
+
+/* =============== BAIXAR PDF (retiradas / estoque / funcionários / frota / tudo) =============== */
 function baixarPDF(alvo){
   if(typeof window.jspdf === 'undefined'){
     mostrarToast('A biblioteca de PDF não carregou. Verifique sua conexão com a internet e tente novamente.', 'erro');
@@ -803,94 +743,53 @@ function baixarPDF(alvo){
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     const geradoEm = new Date().toLocaleString('pt-BR');
 
-    function titulo(texto){
+    // Título + tabela com o mesmo visual em todos os relatórios.
+    function tabela(titulo, head, linhas, fontSize = 9){
       doc.setFontSize(14);
       doc.setTextColor(0,0,0);
-      doc.text(texto, 14, 15);
+      doc.text(titulo, 14, 15);
       doc.setFontSize(9);
       doc.setTextColor(110,110,110);
       doc.text(`Gerado em ${geradoEm}`, 14, 21);
       doc.setTextColor(0,0,0);
-    }
-
-    function tabelaRetiradas(){
-      titulo('Ficha de retiradas — Almoxarifado');
-      const linhas = dados.retiradas.map(r=>[
-        r.funcionarioNome, r.materialNome, String(r.quantidade),
-        `${r.dia}/${r.mes}/${r.ano} ${r.hora}`,
-        r.devolvido ? 'Devolvido' : 'Em aberto',
-        r.devolvido ? `${r.devDia}/${r.devMes}/${r.devAno} ${r.devHora}` : '—'
-      ]);
       doc.autoTable({
-        head: [['Funcionário','Material','Qtd.','Retirada','Status','Devolução']],
-        body: linhas.length ? linhas : [['—','—','—','—','—','—']],
-        startY: 26, styles:{ fontSize:9 }, headStyles:{ fillColor:[30,42,44] }
+        head: [head],
+        body: linhas.length ? linhas : [head.map(()=>'—')],
+        startY: 26, styles:{ fontSize }, headStyles:{ fillColor:[30,42,44] }
       });
     }
 
-    function tabelaEstoque(){
-      titulo('Estoque — Almoxarifado');
-      const linhas = ordenarPorNome(dados.materiais).map(m=>[
-        m.nome, String(m.total), String(m.disponivel), m.disponivel>0 ? 'Em estoque' : 'Fora de estoque'
-      ]);
-      doc.autoTable({
-        head: [['Material','Qtd. total','Disponível','Status']],
-        body: linhas.length ? linhas : [['—','—','—','—']],
-        startY: 26, styles:{ fontSize:9 }, headStyles:{ fillColor:[30,42,44] }
-      });
-    }
+    const relatorios = {
+      retiradas: ()=>tabela('Ficha de retiradas — Almoxarifado',
+        ['Funcionário','Material','Qtd.','Retirada','Status','Devolução'],
+        dados.retiradas.map(r=>[
+          r.funcionarioNome, r.materialNome, String(r.quantidade), txtRetirada(r),
+          r.devolvido ? 'Devolvido' : 'Em aberto', r.devolvido ? txtDevolucao(r) : '—'
+        ])),
+      estoque: ()=>tabela('Estoque — Almoxarifado',
+        ['Material','Qtd. total','Disponível','Status'],
+        ordenarPorNome(dados.materiais).map(m=>[m.nome, String(m.total), String(m.disponivel), m.disponivel>0 ? 'Em estoque' : 'Fora de estoque'])),
+      funcionarios: ()=>tabela('Funcionários — Almoxarifado',
+        ['Funcionário','Situação atual','Total de retiradas'],
+        ordenarPorNome(dados.funcionarios).map(f=>{
+          const { total, emPosse } = resumoFuncionario(f);
+          return [f.nome, emPosse>0 ? `${emPosse} em posse` : 'Sem itens em posse', String(total)];
+        })),
+      frota: ()=>tabela('Frota de carros — Almoxarifado',
+        ['Modelo','Espaço','Placa'],
+        dados.carros.map(c=>[c.modelo, c.nome || '—', c.placa])),
+      'frota-registros': ()=>tabela('Retiradas e devoluções de veículos — Almoxarifado',
+        ['Veículo','Placa','Quem pegou','Retirada','Status','Devolução','Tempo'],
+        dados.retiradasFrota.map(r=>[
+          r.carroModelo, r.placa, r.funcionarioNome, txtRetirada(r),
+          r.devolvido ? 'Devolvido' : 'Em aberto', r.devolvido ? txtDevolucao(r) : '—', tempoRegistro(r)
+        ]), 8.5)
+    };
 
-    function tabelaFuncionarios(){
-      titulo('Funcionários — Almoxarifado');
-      const linhas = ordenarPorNome(dados.funcionarios).map(f=>{
-        const retiradasFunc = dados.retiradas.filter(r=>r.funcionarioId===f.id);
-        const emPosse = retiradasFunc.filter(r=>!r.devolvido).length;
-        return [f.nome, emPosse>0 ? `${emPosse} em posse` : 'Sem itens em posse', String(retiradasFunc.length)];
-      });
-      doc.autoTable({
-        head: [['Funcionário','Situação atual','Total de retiradas']],
-        body: linhas.length ? linhas : [['—','—','—']],
-        startY: 26, styles:{ fontSize:9 }, headStyles:{ fillColor:[30,42,44] }
-      });
-    }
+    if(relatorios[alvo]) relatorios[alvo]();
+    else { relatorios.retiradas(); doc.addPage(); relatorios.estoque(); }
 
-    function tabelaFrota(){
-      titulo('Frota de carros — Almoxarifado');
-      const linhas = dados.carros.map(c=>[c.modelo, c.nome || '—', c.placa]);
-      doc.autoTable({
-        head: [['Modelo','Espaço','Placa']],
-        body: linhas.length ? linhas : [['—','—','—']],
-        startY: 26, styles:{ fontSize:9 }, headStyles:{ fillColor:[30,42,44] }
-      });
-    }
-
-    function tabelaFrotaRegistros(){
-      titulo('Retiradas e devoluções de veículos — Almoxarifado');
-      const linhas = dados.retiradasFrota.map(r=>[
-        r.carroModelo, r.placa, r.funcionarioNome,
-        `${r.dia}/${r.mes}/${r.ano} ${r.hora}`,
-        r.devolvido ? 'Devolvido' : 'Em aberto',
-        r.devolvido ? `${r.devDia}/${r.devMes}/${r.devAno} ${r.devHora}` : '—',
-        r.devolvido ? formatarDuracao(new Date(r.ano,r.mes-1,r.dia,...r.hora.split(':')), new Date(r.devAno,r.devMes-1,r.devDia,...r.devHora.split(':'))) : '—'
-      ]);
-      doc.autoTable({
-        head: [['Veículo','Placa','Quem pegou','Retirada','Status','Devolução','Tempo']],
-        body: linhas.length ? linhas : [['—','—','—','—','—','—','—']],
-        startY: 26, styles:{ fontSize:8.5 }, headStyles:{ fillColor:[30,42,44] }
-      });
-    }
-
-    if(alvo === 'retiradas'){ tabelaRetiradas(); }
-    else if(alvo === 'estoque'){ tabelaEstoque(); }
-    else if(alvo === 'funcionarios'){ tabelaFuncionarios(); }
-    else if(alvo === 'frota'){ tabelaFrota(); }
-    else if(alvo === 'frota-registros'){ tabelaFrotaRegistros(); }
-    else { tabelaRetiradas(); doc.addPage(); tabelaEstoque(); }
-
-    const nomeArquivo = `almoxarifado-${alvo}-${new Date().toISOString().slice(0,10)}.pdf`;
-    const blob = doc.output('blob');
-    const url = URL.createObjectURL(blob);
-    mostrarLinkDownload(url, nomeArquivo, 'PDF');
+    mostrarLinkDownload(doc.output('blob'), `almoxarifado-${alvo}-${hoje()}.pdf`, 'PDF');
   }catch(e){
     console.error("Erro ao gerar PDF:", e);
     mostrarToast('Não foi possível gerar o PDF agora. Tente novamente.', 'erro');

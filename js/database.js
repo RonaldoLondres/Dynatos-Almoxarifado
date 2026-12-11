@@ -42,14 +42,14 @@ async function carregarDados(){
   if(!carregado && temWindowStorage()){
     try{
       const r = await window.storage.get(STORAGE_KEY, false);
-      if(r && r.value){ dados = JSON.parse(r.value); carregado = true; }
+      if(r && r.value){ dados = normalizarDados(JSON.parse(r.value)); carregado = true; }
     }catch(e){ /* chave ainda não existe nesse ambiente */ }
   }
 
   if(!carregado){
     try{
       const raw = localStorage.getItem(STORAGE_KEY);
-      if(raw){ dados = JSON.parse(raw); }
+      if(raw){ dados = normalizarDados(JSON.parse(raw)); }
     }catch(e){ /* localStorage indisponível ou vazio — usa estado inicial */ }
   }
 
@@ -70,7 +70,7 @@ async function carregarDados(){
 }
 
 // O Firestore não aceita `undefined`/campos soltos fora de um objeto simples;
-// isso garante que o formato sempre tenha as 3 listas esperadas.
+// isso garante que o formato sempre tenha as 5 listas esperadas.
 function normalizarDados(obj){
   return {
     funcionarios: Array.isArray(obj && obj.funcionarios) ? obj.funcionarios : [],
